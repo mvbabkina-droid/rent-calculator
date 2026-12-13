@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор аренды</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172f2b; background: #f3f5ef; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 1160px; margin: auto; padding: 48px 24px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.055em; line-height: 1.05; }
+  h2 { font-size: 1.2rem; }
+  header p, .note { color: #506460; line-height: 1.5; }
+  header p { margin-top: 12px; }
+  form { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin: 28px 0 16px; }
+  section, fieldset { background: white; border: 1px solid #dce5db; border-radius: 20px; padding: 23px; margin: 0; min-width: 0; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin: 16px 0 12px; }
+  .wide { grid-column: 1 / -1; }
+  label { display: grid; gap: 5px; font-size: .88rem; font-weight: 650; }
+  input, button { font: inherit; color: inherit; }
+  input { border: 1px solid #aebfb4; border-radius: 9px; padding: 9px 10px; min-width: 0; width: 100%; background: #fcfdfb; }
+  :focus-visible { outline: 3px solid #178570; outline-offset: 3px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+  button { border: 0; border-radius: 9px; background: #e8f2eb; padding: 8px 10px; cursor: pointer; font-size: .83rem; font-weight: 650; }
+  button:hover { background: #d7ebdd; }
+  button:disabled { opacity: .48; cursor: default; }
+  .note { font-size: .86rem; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0 22px; }
+  .metric { padding: 15px; border-radius: 12px; background: #edf3ee; }
+  .metric:first-child { background: #174e42; color: white; }
+  .metric span, .metric strong { display: block; }
+  .metric strong { font-size: clamp(1.05rem, 2.5vw, 1.7rem); margin-top: 4px; }
+  #range { margin-top: 6px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 11px 9px; border-bottom: 1px solid #e4ebe3; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #f2f6f1; }
+  td { white-space: nowrap; }
+  tfoot { font-weight: 700; }
+  details { margin-top: 15px; }
+  summary { cursor: pointer; font-weight: 650; }
+  details p { margin-top: 8px; }
+  #status { color: #923d27; margin-bottom: 14px; }
+  [hidden] { display: none; }
+  @media (max-width: 720px) { main { padding: 26px 13px; } form { grid-template-columns: 1fr; } section, fieldset { padding: 15px; } }
+  @media (max-width: 430px) { .summary { grid-template-columns: 1fr; gap: 6px; } .metric { padding: 10px 12px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Калькулятор аренды</h1>
+    <p>Аренда и коммунальные услуги за выбранные даты</p>
+  </header>
+  <form id="settings">
+    <fieldset aria-labelledby="lease-title">
+      <h2 id="lease-title">Условия аренды</h2>
+      <div class="fields">
+        <label class="wide">Начало аренды <input id="lease" type="date" value="2026-12-15" min="1900-01-01" max="9999-12-31" required></label>
+        <label>Аренда в месяц, ₽ <input id="rent" type="number" value="25000" min="0" max="1000000000" step="0.01" required></label>
+        <label>КУ в месяц, ₽ <input id="utilities" type="number" value="2160" min="0" max="1000000000" step="0.01" required></label>
+        <label>Скидка, % <input id="rate" type="number" value="25" min="0" max="100" step="0.01" required></label>
+        <label>Длительность скидки, мес. <input id="months" type="number" value="2" min="0" max="1200" step="1" required></label>
+      </div>
+      <p class="note" id="discount-window"></p>
+    </fieldset>
+    <fieldset aria-labelledby="period-title">
+      <h2 id="period-title">Период расчёта</h2>
+      <div class="fields">
+        <label>С <input id="from" type="date" value="2026-12-15" min="1900-01-01" max="9999-12-31" required></label>
+        <label>По включительно <input id="to" type="date" value="2027-02-14" min="1900-01-01" max="9999-12-31" required></label>
+      </div>
+      <div class="buttons">
+        <button type="button" id="discount-period">Весь срок скидки</button>
+        <button type="button" id="first-month">Месяц въезда</button>
+        <button type="button" id="current-month">Текущий месяц</button>
+      </div>
+    </fieldset>
+  </form>
+  <p id="status" role="status" hidden></p>
+  <section id="result" aria-labelledby="result-title">
+    <h2 id="result-title">Стоимость за период</h2>
+    <p id="range" class="note"></p>
+    <div class="summary" aria-live="polite">
+      <div class="metric"><span>К оплате</span><strong id="pay"></strong></div>
+      <div class="metric"><span>Без скидки за весь период</span><strong id="base"></strong></div>
+      <div class="metric"><span>Экономия</span><strong id="savings"></strong></div>
+    </div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Детализация начислений">
+      <table aria-label="Начисления за выбранные даты">
+        <thead><tr><th scope="col">Даты включительно</th><th scope="col">Дни</th><th scope="col">Аренда<br>со скидкой</th><th scope="col">КУ<br>со скидкой</th><th scope="col">Аренда<br>без скидки</th><th scope="col">КУ<br>без скидки</th><th scope="col">К оплате</th></tr></thead>
+        <tbody id="lines"></tbody>
+        <tfoot id="totals"></tfoot>
+      </table>
+    </div>
+    <details>
+      <summary>Как считаются полные и неполные месяцы</summary>
+      <p class="note">Месяц аренды начинается в день въезда. Например, при въезде 15 декабря первый месяц идёт с 15 декабря по 14 января. Если нужного числа в месяце нет, граница приходится на последний день этого месяца.</p>
+      <p class="note">Пока действует скидка, за полный месяц аренды начисляется месячная ставка со скидкой. За часть такого месяца берётся доля выбранных дней от всех дней в месяце аренды.</p>
+      <p class="note">После окончания скидки аренда и КУ рассчитываются по календарным месяцам. Например, за 15–28 февраля в невисокосном году начисляется 14/28 месячной ставки. Если скидки нет, это правило действует с даты въезда.</p>
+      <p class="note">Сумма «Без скидки за весь период» использует те же даты и доли месяцев по каждой строке с полной ставкой.</p>
+    </details>
+  </section>
+</main>
+<script>
+  const day = 86400000;
+  const element = id => document.getElementById(id);
+  const date = value => Date.parse(value + 'T00:00:00Z');
+  const iso = value => new Date(value).toISOString().slice(0, 10);
+  const dateFormat = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0 });
+  const money = cents => currency.format(cents / 100);
+  const span = (start, end) => dateFormat.format(start) + ' — ' + dateFormat.format(end - day);
+
+  function anniversary(start, offset) {
+    const anchor = new Date(start);
+    const year = anchor.getUTCFullYear();
+    const month = anchor.getUTCMonth() + offset;
+    const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return Date.UTC(year, month, Math.min(last, anchor.getUTCDate()));
+  }
+
+  function calculate({ lease, from, end, rent, utilities, rate, months }) {
+    const rows = [];
+    const discountEnd = rate > 0 ? anniversary(lease, months) : lease;
+    for (let month = 0, start = lease; start < end; month++) {
+      const discounted = start < discountEnd;
+      const current = new Date(start);
+      const basis = discounted ? start : Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+      const next = discounted ? anniversary(lease, month + 1) : anniversary(basis, 1);
+      const first = Math.max(start, from);
+      const last = Math.min(next, end);
+      if (first < last) {
+        const factor = discounted ? (100 - rate) / 100 : 1;
+        const charge = (monthly, multiplier) =>
+          Math.round(monthly * multiplier * (last - basis) / (next - basis)) -
+          Math.round(monthly * multiplier * (first - basis) / (next - basis));
+        rows.push({
+          first, last, discounted, days: (last - first) / day,
+          rent: charge(rent, factor), utilities: charge(utilities, factor),
+          base: charge(rent, 1) + charge(utilities, 1)
+        });
+      }
+      start = next;
+    }
+    return rows;
+  }
+
+  function render() {
+    const form = element('settings');
+    const lease = date(element('lease').value);
+    const from = date(element('from').value);
+    const end = date(element('to').value) + day;
+    const rate = element('rate').valueAsNumber;
+    const months = element('months').valueAsNumber;
+    const leaseValid = element('lease').validity.valid;
+    const hasDiscount = leaseValid && element('rate').validity.valid && element('months').validity.valid && rate > 0 && months > 0;
+    const deadline = hasDiscount ? anniversary(lease, months) : lease;
+    element('discount-window').textContent = hasDiscount ? 'Скидка действует ' + span(lease, deadline) : 'Скидка не применяется';
+    element('discount-period').disabled = !hasDiscount || deadline > Date.UTC(10000, 0, 1);
+    element('first-month').disabled = !leaseValid;
+
+    let error = '';
+    if (!Array.from(form.querySelectorAll('input')).every(input => input.validity.valid)) {
+      error = 'Проверьте даты и суммы. Скидка может быть от 0 до 100%, её длительность задаётся в целых месяцах.';
+    } else if (from >= end) {
+      error = 'Дата окончания должна совпадать с датой начала периода или быть позже.';
+    } else if (end <= lease) {
+      error = 'Выбранный период заканчивается до начала аренды.';
+    }
+    element('status').hidden = !error;
+    element('status').textContent = error;
+    element('result').hidden = Boolean(error);
+    if (error) return;
+
+    const actualFrom = Math.max(lease, from);
+    const rows = calculate({
+      lease, from: actualFrom, end, rate, months,
+      rent: Math.round(element('rent').valueAsNumber * 100),
+      utilities: Math.round(element('utilities').valueAsNumber * 100)
+    });
+    const columns = [0, 0, 0, 0];
+    let base = 0;
+    element('lines').innerHTML = rows.map(row => {
+      const offset = row.discounted ? 0 : 2;
+      columns[offset] += row.rent;
+      columns[offset + 1] += row.utilities;
+      base += row.base;
+      const detail = row.discounted
+        ? [money(row.rent), money(row.utilities), '—', '—']
+        : ['—', '—', money(row.rent), money(row.utilities)];
+      return '<tr><td>' + span(row.first, row.last) + '</td><td>' + row.days + '</td>' +
+        detail.map(value => '<td>' + value + '</td>').join('') + '<td>' + money(row.rent + row.utilities) + '</td></tr>';
+    }).join('');
+    const pay = columns.reduce((sum, amount) => sum + amount, 0);
+    const days = (end - actualFrom) / day;
+    element('range').textContent = span(actualFrom, end) + ' · ' + days + ' дн.' +
+      (from < lease ? ' · начисления с даты въезда' : '');
+    element('totals').innerHTML = '<tr><th scope="row">Итого</th><td>' + days + '</td>' +
+      columns.map(amount => '<td>' + money(amount) + '</td>').join('') + '<td>' + money(pay) + '</td></tr>';
+    element('pay').textContent = money(pay);
+    element('base').textContent = money(base);
+    element('savings').textContent = money(base - pay);
+  }
+
+  function setPeriod(first, end) {
+    element('from').value = iso(first);
+    element('to').value = iso(end - day);
+    render();
+  }
+
+  element('discount-period').onclick = () => {
+    const lease = date(element('lease').value);
+    setPeriod(lease, anniversary(lease, element('months').valueAsNumber));
+  };
+  element('first-month').onclick = () => {
+    const lease = date(element('lease').value);
+    const start = new Date(lease);
+    setPeriod(lease, Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  };
+  element('current-month').onclick = () => {
+    const now = new Date();
+    setPeriod(Date.UTC(now.getFullYear(), now.getMonth(), 1), Date.UTC(now.getFullYear(), now.getMonth() + 1, 1));
+  };
+  element('settings').addEventListener('input', render);
+  element('settings').addEventListener('submit', event => event.preventDefault());
+  render();
+</script>
+</body>
+</html>

@@ -44,9 +44,32 @@
   summary { cursor: pointer; font-weight: 650; }
   details p { margin-top: 8px; }
   #status { color: #923d27; margin-bottom: 14px; }
+  .result-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  #print { background: #174e42; color: white; }
+  #print:hover { background: #216452; }
+  #print-conditions { display: none; }
   [hidden] { display: none; }
   @media (max-width: 720px) { main { padding: 26px 13px; } form { grid-template-columns: 1fr; } section, fieldset { padding: 15px; } }
   @media (max-width: 430px) { .summary { grid-template-columns: 1fr; gap: 6px; } .metric { padding: 10px 12px; } }
+  @media print {
+    @page { margin: 12mm; }
+    :root, section, .metric, .metric:first-child, th { background: white; color: black; }
+    main { max-width: none; padding: 0; }
+    h1 { font-size: 24pt; }
+    header p, form, #print, details { display: none; }
+    #print-conditions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; margin: 14px 0; font-size: 10pt; }
+    section { border: 0; padding: 0; }
+    .summary { grid-template-columns: repeat(3, 1fr); margin: 10px 0; break-inside: avoid; }
+    .metric { border: 1px solid #ccc; padding: 8px; }
+    .metric strong { font-size: 14pt; }
+    .table-wrap { overflow: visible; }
+    table { font-size: 9pt; }
+    th, td { padding: 5px 4px; }
+    td:first-child { white-space: normal; }
+    tr { break-inside: avoid; }
+    thead { display: table-header-group; }
+    tfoot { display: table-row-group; }
+  }
 </style>
 </head>
 <body>
@@ -82,8 +105,12 @@
   </form>
   <p id="status" role="status" hidden></p>
   <section id="result" aria-labelledby="result-title">
-    <h2 id="result-title">Стоимость за период</h2>
+    <div class="result-heading">
+      <h2 id="result-title">Стоимость за период</h2>
+      <button type="button" id="print">Распечатать расчёт</button>
+    </div>
     <p id="range" class="note"></p>
+    <div id="print-conditions" aria-label="Условия аренды"></div>
     <div class="summary" aria-live="polite">
       <div class="metric"><span>К оплате</span><strong id="pay"></strong></div>
       <div class="metric"><span>Без скидки за весь период</span><strong id="base"></strong></div>
@@ -199,6 +226,19 @@
     const days = (end - actualFrom) / day;
     element('range').textContent = span(actualFrom, end) + ' · ' + days + ' дн.' +
       (from < lease ? ' · начисления с даты въезда' : '');
+    const printConditions = [
+      'Начало аренды — ' + dateFormat.format(lease),
+      'Выбранный период — ' + span(from, end),
+      'Аренда в месяц — ' + currency.format(element('rent').valueAsNumber),
+      'КУ в месяц — ' + currency.format(element('utilities').valueAsNumber),
+      hasDiscount ? 'Скидка — ' + rate.toLocaleString('ru-RU') + '% на ' + months + ' мес.' : 'Скидка не применяется'
+    ];
+    if (hasDiscount) printConditions.push('Период скидки — ' + span(lease, deadline));
+    element('print-conditions').replaceChildren(...printConditions.map(value => {
+      const item = document.createElement('p');
+      item.textContent = value;
+      return item;
+    }));
     element('totals').innerHTML = '<tr><th scope="row">Итого</th><td>' + days + '</td>' +
       columns.map(amount => '<td>' + money(amount) + '</td>').join('') + '<td>' + money(pay) + '</td></tr>';
     element('pay').textContent = money(pay);
@@ -227,6 +267,7 @@
   };
   element('settings').addEventListener('input', render);
   element('settings').addEventListener('submit', event => event.preventDefault());
+  element('print').addEventListener('click', () => window.print());
   render();
 </script>
 </body>
